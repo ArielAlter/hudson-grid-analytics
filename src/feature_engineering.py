@@ -8,12 +8,16 @@ def season_features(frame):
     return frame.assign(season_sin=np.sin(angle), season_cos=np.cos(angle))
 
 
-def design(weather, outages):
+def weather_inputs(weather, observations):
     # Calendar offset preserves the exact lag even across missing outage days.
     lag = weather.copy()
     lag["date"] = (pd.to_datetime(lag.date) + pd.Timedelta(days=1)).dt.strftime("%Y-%m-%d")
-    result = outages.merge(lag, on=["fips", "date"], validate="one_to_one")
-    if len(result) != len(outages):
+    result = observations.merge(lag, on=["fips", "date"], validate="one_to_one")
+    if len(result) != len(observations):
         raise ValueError("Missing preceding calendar day")
-    return season_features(result.assign(label=(result.peak >= 100).astype(int))).sort_values(["date", "fips"])
+    return season_features(result).sort_values(["date", "fips"])
 
+
+def design(weather, outages):
+    inputs = weather_inputs(weather, outages)
+    return inputs.assign(label=(inputs.peak >= 100).astype(int))

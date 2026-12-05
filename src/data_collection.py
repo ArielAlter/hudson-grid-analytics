@@ -1,4 +1,5 @@
 """Refresh the bundled 2022 extracts from public archives."""
+
 import argparse
 import gzip
 import hashlib
@@ -39,14 +40,20 @@ def extract(source, dest):
 
 def collect(force=False):
     from .data_cleaning import clean_outages, clean_weather
+
     timeout = int(os.getenv("HUDSON_HTTP_TIMEOUT", "60"))
     with tempfile.TemporaryDirectory(dir=RAW) as directory, client() as session:
         temp = Path(directory)
         if force or not (RAW / "weather.json").exists():
-            params = dict(latitude=",".join(str(x[2]) for x in REGIONS),
-                          longitude=",".join(str(x[3]) for x in REGIONS),
-                          daily=",".join(FIELDS), timezone="America/New_York", models="era5",
-                          start_date="2021-12-31", end_date="2022-12-31")
+            params = {
+                "latitude": ",".join(str(x[2]) for x in REGIONS),
+                "longitude": ",".join(str(x[3]) for x in REGIONS),
+                "daily": ",".join(FIELDS),
+                "timezone": "America/New_York",
+                "models": "era5",
+                "start_date": "2021-12-31",
+                "end_date": "2022-12-31",
+            }
             response = session.get(ARCHIVE, params=params, timeout=timeout)
             response.raise_for_status()
             payload = response.json()
@@ -54,7 +61,10 @@ def collect(force=False):
             (temp / "weather.json").write_text(json.dumps(payload))
         if force or not (RAW / "outages.csv.gz").exists():
             source = temp / "national.csv"
-            with session.get(OUTAGES, stream=True, timeout=timeout) as response, source.open("wb") as out:
+            with (
+                session.get(OUTAGES, stream=True, timeout=timeout) as response,
+                source.open("wb") as out,
+            ):
                 response.raise_for_status()
                 for block in response.iter_content(1024 * 1024):
                     out.write(block)
@@ -66,7 +76,7 @@ def collect(force=False):
         for name in ["weather.json", "outages.csv.gz"]:
             if (temp / name).exists():
                 (temp / name).replace(RAW / name)
-                logging.info('{"source":"%s","status":"refreshed"}', name)
+                logging.getLogger(__name__).info('{"source":"%s","status":"refreshed"}', name)
 
 
 if __name__ == "__main__":
@@ -74,4 +84,3 @@ if __name__ == "__main__":
     parser.add_argument("--force", action="store_true")
     logging.basicConfig(level=logging.INFO)
     collect(parser.parse_args().force)
-

@@ -1,11 +1,12 @@
 """Build the entire offline analysis from versioned regional extracts."""
+
 import io
 import json
 import logging
 import sqlite3
 import tempfile
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import joblib
@@ -13,7 +14,7 @@ import pandas as pd
 
 from .config import DB, FEATURES, HOLDOUT, LAST, RAW, REGIONS, ROOT
 from .data_cleaning import clean_outages, clean_weather
-from .feature_engineering import design
+from .feature_engineering import design, weather_inputs
 from .risk_scoring import priorities
 from .train_model import train_models
 
@@ -31,19 +32,30 @@ def build():
     data = design(weather, outages)
     model, metrics, report = train_models(data)
     # Score every holdout day, even if its outcome was never observed.
-    grid = pd.MultiIndex.from_product([[r[0] for r in REGIONS],
-        pd.date_range(HOLDOUT, LAST).strftime("%Y-%m-%d")], names=["fips", "date"]).to_frame(index=False)
-    inputs = design(weather, grid.assign(peak=0))
-    predictions = inputs[["fips", "date"]].assign(probability=model.predict_proba(inputs[FEATURES])[:, 1])
+    grid = pd.MultiIndex.from_product(
+        [[r[0] for r in REGIONS], pd.date_range(HOLDOUT, LAST).strftime("%Y-%m-%d")],
+        names=["fips", "date"],
+    ).to_frame(index=False)
+    inputs = weather_inputs(weather, grid)
+    predictions = inputs[["fips", "date"]].assign(
+        probability=model.predict_proba(inputs[FEATURES])[:, 1]
+    )
     ranking = priorities(predictions, data[data.date < HOLDOUT])
-    report["built_utc"] = datetime.now(timezone.utc).isoformat()
+    report["built_utc"] = datetime.now(UTC).isoformat()
     with tempfile.TemporaryDirectory(dir=DB.parent) as staging:
         path = Path(staging) / DB.name
         with closing(sqlite3.connect(path)) as db:
             db.executescript((ROOT / "database/schema.sql").read_text())
-            frames = dict(geographic_regions=pd.DataFrame(REGIONS, columns=["fips","county","latitude","longitude"]),
-                          weather_observations=weather, outage_days=outages, risk_predictions=predictions,
-                          maintenance_priorities=ranking.drop(columns="probability"), model_performance=metrics)
+            frames = {
+                "geographic_regions": pd.DataFrame(
+                    REGIONS, columns=["fips", "county", "latitude", "longitude"]
+                ),
+                "weather_observations": weather,
+                "outage_days": outages,
+                "risk_predictions": predictions,
+                "maintenance_priorities": ranking.drop(columns="probability"),
+                "model_performance": metrics,
+            }
             for table, frame in frames.items():
                 insert(db, table, frame)
             db.execute("CREATE TABLE build_info(report TEXT NOT NULL, pipeline BLOB NOT NULL)")
@@ -66,6 +78,5 @@ if __name__ == "__main__":
     try:
         build()
     except Exception:
-        logging.exception('{"stage":"build","status":"failed"}')
+        logging.getLogger(__name__).exception('{"stage":"build","status":"failed"}')
         raise
-

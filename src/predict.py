@@ -12,4 +12,3 @@ def scenario(model, date, values):
         raise ValueError("Accumulations and wind speeds must be nonnegative")
     frame = season_features(pd.DataFrame([dict(date=date, **values)]))
     return float(model.predict_proba(frame[FEATURES])[0, 1])
-
