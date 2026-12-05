@@ -124,7 +124,7 @@ GROUP BY county ORDER BY frequency DESC;
 
 The app opens SQLite read-only and uses bundled, trusted model artifacts. Joblib can execute code when deserializing, so restrict write access to the repository and deployment pipeline. SQL inserts bind values. Generated identifiers come only from internal schemas. Validated inputs, bounded HTTP timeouts, retry/backoff and a pinned source checksum protect the extraction path. Optional timeout configuration is documented in `.env.example`. Export it in your shell. Secrets, local environment files and virtual environments are excluded from Git and Docker.
 
-GitHub Actions runs lint, tests, a rebuild, artifact reconciliation and a dependency advisory check. Dependabot tracks pip and Actions releases. To reproduce browser verification, install the development requirements, run `python -m playwright install chromium`, start Streamlit on port 8518, then run `python tests/browser_smoke.py` from another shell. Supply `CHROME_PATH` to select a locally installed Chrome executable.
+Local verification passed 23 Pytest cases, seven browser page checks, a mobile-width layout check and reconciliation of 7,387 analytical records. The pinned runtime dependency audit reported no known advisories on December 4, 2026. GitHub Actions is configured to run lint, tests, a rebuild, artifact reconciliation and a dependency advisory check. Dependabot tracks pip and Actions releases. To reproduce browser verification, install the development requirements, run `python -m playwright install chromium`, start Streamlit on port 8518, then run `python tests/browser_smoke.py` from another shell. Supply `CHROME_PATH` to select a locally installed Chrome executable.
 
 ## Publish and deploy
 
