@@ -6,14 +6,16 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+BASE = os.getenv("HUDSON_TEST_URL", "http://127.0.0.1:8518").rstrip("/") + "/"
 PAGES = [
-    ("", "Executive overview", 2),
+    ("", "HudsonGrid Analytics", 1),
     ("geography", "Geographic risk", 1),
     ("history", "Outage history", 2),
-    ("assess", "Risk assessment", 1),
+    ("assess", "Storm Simulation Lab", 1),
     ("maintenance", "Maintenance priorities", 0),
     ("performance", "Model performance", 5),
     ("health", "System health", 0),
+    ("about", "About HudsonGrid", 0),
 ]
 
 
@@ -22,7 +24,7 @@ def main():
         browser = engine.chromium.launch(executable_path=os.getenv("CHROME_PATH"), headless=True)
         page = browser.new_page(viewport={"width": 1460, "height": 1080}, device_scale_factor=1)
         for route, title, charts in PAGES:
-            page.goto("http://127.0.0.1:8518/" + route, wait_until="domcontentloaded")
+            page.goto(BASE + route, wait_until="domcontentloaded")
             page.get_by_role("heading", name=title, exact=True).wait_for(timeout=45000)
             if charts:
                 page.locator(".js-plotly-plot").nth(charts - 1).wait_for(timeout=40000)
@@ -31,7 +33,16 @@ def main():
                 "body"
             ).inner_text()
             page.screenshot(path=str(ROOT / "screenshots" / ((route or "overview") + ".png")))
+            if route == "":
+                page.get_by_role("combobox").first.click()
+                page.get_by_role("option", name="Dutchess").click()
+                expect(page.locator('[data-testid="stMetricValue"]').first).to_have_text("1")
+                page.get_by_role("tab", name="Weather", exact=True).click()
+                expect(page.get_by_text("Prior-day weather severity", exact=True)).to_be_visible()
             if route == "assess":
+                page.get_by_role("combobox").nth(2).click()
+                page.get_by_role("option", name="Winter storm").click()
+                expect(page.get_by_role("spinbutton", name="Snowfall (cm)")).to_have_value("18.00")
                 metric = page.locator('[data-testid="stMetricValue"]').first
                 initial = metric.inner_text()
                 control = page.get_by_role("spinbutton", name="Total precipitation (mm)")
@@ -52,8 +63,8 @@ def main():
             assert not page.locator('[data-testid="stException"]').count()
             print(title, "OK", flush=True)
         page.set_viewport_size({"width": 390, "height": 844})
-        page.goto("http://127.0.0.1:8518/")
-        page.get_by_role("heading", name="Executive overview").wait_for()
+        page.goto(BASE)
+        page.get_by_role("heading", name="HudsonGrid Analytics").wait_for()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
         page.set_viewport_size({"width": 1370, "height": 820})
         page.goto((ROOT / "powerbi/preview.html").as_uri())

@@ -1,13 +1,1 @@
-{
-  "name": "HudsonGrid | Hudson Valley",
-  "dataColors": [
-    "#196C74",
-    "#D99B45",
-    "#506C91",
-    "#32865F",
-    "#C45350"
-  ],
-  "background": "#F9FBFC",
-  "foreground": "#153348",
-  "tableAccent": "#196C74"
-}
+{"name":"HudsonGrid Analytics","dataColors":["#0072BC","#003B70","#65A844","#F5C542","#D27B30","#DC2626"],"background":"#F4F7FA","foreground":"#172B4D","tableAccent":"#0072BC"}

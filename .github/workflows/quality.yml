@@ -1,5 +1,10 @@
 name: Quality
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 9 1 * *'
 permissions:
   contents: read
 jobs:

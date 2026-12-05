@@ -26,11 +26,11 @@ cards = [
 metrics = "".join(f"<article><small>{k}</small><h2>{v}</h2></article>" for k, v in cards)
 template = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HudsonGrid | Power BI layout preview</title><style>
-*{box-sizing:border-box}body{font:16px system-ui,sans-serif;color:#19364a;background:#eef3f4;max-width:1280px;margin:auto;padding:4vw}
-header{background:#16394b;border-radius:14px;color:white;padding:30px}header small{color:#b4d8d3}h1{font-size:clamp(30px,4vw,54px);margin:8px 0}
+*{box-sizing:border-box}body{font:16px system-ui,sans-serif;color:#172B4D;background:#F4F7FA;max-width:1280px;margin:auto;padding:4vw}
+header{background:#003B70;border-radius:14px;color:white;padding:30px}header small{color:#D8ECFA}h1{font-size:clamp(30px,4vw,54px);margin:8px 0}
 .cards,main{display:grid;gap:12px;margin:18px 0}.cards{grid-template-columns:repeat(4,1fr)}main{grid-template-columns:1fr 1fr}
 article,section{background:white;border:1px solid #d3dfe1;padding:20px;border-radius:10px}h2{margin:5px 0}small{color:#49626a}
-.months{height:210px;display:flex;gap:5px;align-items:flex-end}.month{flex:1;display:grid;text-align:center;gap:5px}.month i,.county i{background:#187578;display:block}
+.months{height:210px;display:flex;gap:5px;align-items:flex-end}.month{flex:1;display:grid;text-align:center;gap:5px}.month i,.county i{background:#0072BC;display:block}
 .county{display:grid;grid-template-columns:75px 1fr 50px;align-items:center;gap:10px;margin:8px 0}.county b{background:#eef3f3}.county i{height:9px}
 footer{color:#546a73;font-size:14px}@media(max-width:760px){main,.cards{grid-template-columns:1fr 1fr}main{display:block}section{margin:10px 0}}
 </style><header><small>HUDSONGRID ANALYTICS &nbsp; / &nbsp; POWER BI LAYOUT PREVIEW</small><h1>Recorded outage exposure</h1>

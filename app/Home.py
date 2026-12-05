@@ -17,7 +17,7 @@ st.set_page_config(
 )
 style()
 st.logo(
-    str(Path(__file__).parent / "assets/banner.png"),
+    str(Path(__file__).parent / "assets/wordmark.png"),
     size="large",
     icon_image=str(Path(__file__).parent / "assets/mark.png"),
 )

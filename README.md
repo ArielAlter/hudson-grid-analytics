@@ -1,6 +1,10 @@
 # HudsonGrid Analytics
 
-**Can yesterday’s weather help identify a Hudson Valley county-day with at least 100 customers without power?** HudsonGrid turns public outage snapshots and weather history into an interactive risk assessment. A recruiter can explore seven dashboard pages without installing Power BI or providing API credentials.
+![HudsonGrid brand banner](app/assets/banner.png)
+
+**Deployment status** · Public URL pending account authorization. [View dashboard walkthrough](screenshots/walkthrough.gif) · [Deployment guide](docs/DEPLOY.md)
+
+**Can yesterday’s weather help identify a Hudson Valley county-day with at least 100 customers without power?** HudsonGrid turns public outage snapshots and weather history into an interactive risk assessment. A recruiter can explore eight dashboard pages without installing Power BI or providing API credentials.
 
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-285878) ![SQLite](https://img.shields.io/badge/SQL-SQLite-285878) ![Streamlit](https://img.shields.io/badge/UI-Streamlit-16757a) ![Scikit-learn](https://img.shields.io/badge/ML-scikit--learn-16757a) ![Pytest](https://img.shields.io/badge/tests-pytest-35755d) ![MIT code license](https://img.shields.io/badge/code_license-MIT-546a73)
 
@@ -15,7 +19,7 @@
 
 ## Explore the dashboard
 
-Start on **Executive overview**, then move the date slider. **Geographic risk** lets you inspect prior-day weather, county history and a downloadable Folium map. **Outage history** compares county, month, season and NOAA storm-event exposure. In **Risk assessment**, vary the weather and inspect one-input sensitivity. **Maintenance priorities** shows how probability, prior frequency and customer impact contribute to county review priority. **Model performance** and **System health** expose the evaluation, data coverage and pipeline checks behind the numbers.
+Start on **Executive overview**, then choose a period and county. **Geographic risk** lets you inspect prior-day weather, county history and a downloadable Folium map. **Outage history** compares county, month, season and NOAA storm-event exposure. In **Storm Simulation Lab**, compare five editable weather presets with recorded county weather. Exact five-variable Shapley contributions explain the probability change. **Maintenance priorities** shows how probability, prior frequency and customer impact contribute to county review priority. **Model performance** and **System health** expose the evaluation, data coverage and pipeline checks behind the numbers.
 
 Utility planners weigh missed disruptions against unnecessary preparation. This demonstration makes those costs explicit. Its county-level prioritization can support discussion of vegetation inspection, infrastructure review and storm readiness. Field decisions require asset condition, verified forecasts and engineering judgment.
 
@@ -44,7 +48,8 @@ flowchart LR
   F --> T[Temporal validation and model fit]
   T --> S[(SQLite snapshot)]
   D --> S
-  S --> A[Streamlit dashboard]
+  S --> A[Cached Streamlit dashboard]
+  A --> L[Storm Simulation Lab and local attributions]
   T --> P[Power BI CSV exports]
   D --> P
 ```
@@ -118,24 +123,17 @@ GROUP BY county ORDER BY frequency DESC;
 - [Exploratory notebook](notebooks/exposure.ipynb) · Coverage, class balance and weather associations.
 - [Power BI build guide](powerbi/README.md) · Import steps, relationships, report wireframe, DAX, theme and an HTML preview generated from the actual exports.
 - [Career summary](docs/CAREER_SUMMARY.md) · Résumé bullets, project pitches and interview questions.
-- [Dashboard screenshots](screenshots/) · Captured from all seven pages using headless Chrome.
+- [Dashboard screenshots](screenshots/) · Captured from all eight pages using headless Chrome.
 
 ## Security and verification
 
 The app opens SQLite read-only and uses bundled, trusted model artifacts. Joblib can execute code when deserializing, so restrict write access to the repository and deployment pipeline. SQL inserts bind values. Generated identifiers come only from internal schemas. Validated inputs, bounded HTTP timeouts, retry/backoff and a pinned source checksum protect the extraction path. Optional timeout configuration is documented in `.env.example`. Export it in your shell. Secrets, local environment files and virtual environments are excluded from Git and Docker.
 
-Local verification passed 23 Pytest cases, seven browser page checks, a mobile-width layout check and reconciliation of 7,387 analytical records. The pinned runtime dependency audit reported no known advisories on December 4, 2026. GitHub Actions is configured to run lint, tests, a rebuild, artifact reconciliation and a dependency advisory check. Dependabot tracks pip and Actions releases. To reproduce browser verification, install the development requirements, run `python -m playwright install chromium`, start Streamlit on port 8518, then run `python tests/browser_smoke.py` from another shell. Supply `CHROME_PATH` to select a locally installed Chrome executable.
+Local verification passed 30 Pytest cases, eight browser page checks, a mobile-width layout check and reconciliation of 7,387 analytical records. The pinned runtime dependency audit reported no known advisories on December 4, 2026. GitHub Actions is configured to run lint, tests, a rebuild, artifact reconciliation and a dependency advisory check. Dependabot tracks pip and Actions releases. To reproduce browser verification, install the development requirements, run `python -m playwright install chromium`, start Streamlit on port 8518, then run `python tests/browser_smoke.py` from another shell. Supply `CHROME_PATH` to select a locally installed Chrome executable.
 
 ## Publish and deploy
 
-From this Git repository, after installing and authenticating GitHub CLI:
-
-```bash
-gh auth login
-gh repo create hudson-grid-analytics --public --source=. --remote=origin --push
-```
-
-If starting from a source ZIP, first run `git init -b main`, `git add .` and `git commit -m "Import HudsonGrid Analytics"`. In Streamlit Community Cloud select **Create app**, choose the published repository, branch **main**, entrypoint **app/Home.py** and Python **3.12** in advanced settings. Choose **Deploy**. Add the assigned public URL to this README after testing the hosted app. [Streamlit deployment guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy)
+The repository includes a publication script that verifies the remote commit and a Python 3.12 Streamlit Community Cloud deployment guide. [Publish and verify public access](docs/DEPLOY.md)
 
 ## Next validation milestones
 

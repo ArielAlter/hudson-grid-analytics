@@ -8,7 +8,7 @@ An independent portfolio project for utility analytics and IT interviews. Hudson
 
 - Built a Python and SQLite ETL pipeline integrating 127,550 outage snapshots with daily weather across eight Hudson Valley counties, producing 2,814 labeled county-days.
 - Compared logistic regression, random forest and gradient boosting against a prevalence baseline using expanding-window validation and a 708-row chronological holdout. The selected random forest achieved 0.610 ROC-AUC and 51.1% precision.
-- Implemented seven Streamlit views and seven Power BI-ready exports, with automated tests for data quality, time alignment, inference and database consistency.
+- Implemented eight Streamlit views and seven Power BI-ready exports, with automated tests for data quality, time alignment, inference and database consistency.
 
 ## 30-second pitch
 
