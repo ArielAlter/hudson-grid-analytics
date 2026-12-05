@@ -396,7 +396,7 @@ def assess():
 
 
 def about():
-    hero("About HudsonGrid", "An independent Hudson Valley utility analytics portfolio by Ariel Alter.")
+    hero("About HudsonGrid", "County-level outage and weather analysis developed by Ariel Alter.")
     st.subheader("What decision does it support?")
     st.write(
         "Compare historical county exposure, inspect storm scenarios and discuss where a preparedness review might be useful. The outputs support planning conversations at county scale."
@@ -418,11 +418,11 @@ def about():
     st.write(
         "The eight counties overlap Central Hudson’s territory. The data include other utilities and contain gaps. They cannot identify outage causes, restoration duration or individual grid assets."
     )
-    st.subheader("Engineering and analytics")
+    st.subheader("Reproducing an assessment")
     st.write(
-        "The project demonstrates SQL schema design, REST API ingestion, model evaluation, data visualization and reproducible reporting. CI, dependency auditing, offline startup and health checks demonstrate IT operations skills."
+        "The dashboard reads a versioned SQLite snapshot that includes the fitted model. The repository contains the source extracts, training pipeline and validation checks needed to reproduce a county-day estimate."
     )
-    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    repo = os.environ.get("GITHUB_REPOSITORY", "ArielAlter/hudson-grid-analytics")
     if re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         st.link_button("GitHub repository", f"https://github.com/{repo}")
 

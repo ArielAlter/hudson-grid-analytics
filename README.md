@@ -1,27 +1,32 @@
 # HudsonGrid Analytics
 
-![HudsonGrid brand banner](app/assets/banner.png)
+![HudsonGrid Analytics banner](app/assets/banner.png)
 
-**Deployment status** · Public URL pending account authorization. [View dashboard walkthrough](screenshots/walkthrough.gif) · [Deployment guide](docs/DEPLOY.md)
+Explore how Hudson Valley counties experienced power outages during 2022, and how changing the weather inputs affects estimated outage risk. HudsonGrid brings recorded customer counts, weather history and storm reports into one dashboard.
 
-**Can yesterday’s weather help identify a Hudson Valley county-day with at least 100 customers without power?** HudsonGrid turns public outage snapshots and weather history into an interactive risk assessment. A recruiter can explore eight dashboard pages without installing Power BI or providing API credentials.
+**[▶ Watch the 45-second product tour](https://arielalter.github.io/hudson-grid-analytics/)** · [Run locally](#run-locally) · [Data sources](docs/DATA.md) · [Model evaluation](docs/METHODS.md)
 
-![Python 3.12](https://img.shields.io/badge/Python-3.12-285878) ![SQLite](https://img.shields.io/badge/SQL-SQLite-285878) ![Streamlit](https://img.shields.io/badge/UI-Streamlit-16757a) ![Scikit-learn](https://img.shields.io/badge/ML-scikit--learn-16757a) ![Pytest](https://img.shields.io/badge/tests-pytest-35755d) ![MIT code license](https://img.shields.io/badge/code_license-MIT-546a73)
+Developed by **Ariel Alter**. Independent project, unaffiliated with Central Hudson Gas & Electric.
 
-**Ariel Alter** · Independent portfolio project. Central Hudson did not sponsor, endorse or validate this analysis.
+[![Watch the product tour: executive overview with county risk estimates and rankings](screenshots/overview.png)](https://arielalter.github.io/hudson-grid-analytics/)
 
-![Executive overview of the working HudsonGrid dashboard](screenshots/overview.png)
+## Explore a county-day
 
-| Coverage | Observed exposure | Held-out evaluation |
-|---|---|---|
-| 8 counties overlapping Central Hudson’s electric territory | 127,550 usable snapshots → 2,814 reporting county-days | 708 labeled county-days, October 1–December 30, 2022 |
-| Albany, Columbia, Dutchess, Greene, Orange, Putnam, Sullivan and Ulster | 1,317 county-days reached the 100-customer threshold | Random forest ROC-AUC **0.610**, precision **51.1%**, recall **47.3%** |
+In **Geographic risk**, select **Dutchess County** and **December 23, 2022**. Using the previous day’s weather, the model estimated a **57.5% probability** that at least 100 customers would be without power at the same time. Across 96 observations that day, the recorded peak was **7,060 customers**.
 
-## Explore the dashboard
+Open **Storm Simulation Lab** with the same county and reference date. Select **Winter storm** to compare a hypothetical weather pattern with the recorded conditions. The contribution chart shows how much each weather input changed the estimate.
 
-Start on **Executive overview**, then choose a period and county. **Geographic risk** lets you inspect prior-day weather, county history and a downloadable Folium map. **Outage history** compares county, month, season and NOAA storm-event exposure. In **Storm Simulation Lab**, compare five editable weather presets with recorded county weather. Exact five-variable Shapley contributions explain the probability change. **Maintenance priorities** shows how probability, prior frequency and customer impact contribute to county review priority. **Model performance** and **System health** expose the evaluation, data coverage and pipeline checks behind the numbers.
+## What the dashboard measures
 
-Utility planners weigh missed disruptions against unnecessary preparation. This demonstration makes those costs explicit. Its county-level prioritization can support discussion of vegetation inspection, infrastructure review and storm readiness. Field decisions require asset condition, verified forecasts and engineering judgment.
+| Question | Where to look |
+|---|---|
+| Which counties crossed the 100-customer threshold most often? | **Outage history** compares frequency by county, month and season. |
+| Which areas warrant a preparedness review under the selected conditions? | **Executive overview** and **Maintenance priorities** show the county rankings and their inputs. |
+| How reliable are the estimates? | **Model performance** compares four models. **System health** shows missing observations and archive coverage. |
+
+The archive contains **127,550 outage observations across eight counties**, aggregated into **2,814 reporting county-days**. County totals include multiple utilities. A threshold day measures recorded exposure and can include an incident that began the previous day.
+
+On 708 held-out county-days, the selected random forest achieved **51.1% precision and 47.3% recall**. It detected 142 of 300 threshold days. Under the study’s two-to-one cost for missed alerts, flagging every day had a lower holdout cost. [Evaluation and limitations](docs/METHODS.md)
 
 ## Run locally
 
@@ -35,70 +40,6 @@ python -m streamlit run app/Home.py
 ```
 
 Open the local address printed by Streamlit. On Windows use `py -3.12 -m venv .venv` and `.venv\Scripts\Activate.ps1` in PowerShell. The committed SQLite snapshot is under 1 MB. It contains everything needed for the first session. A container alternative is `docker build -t hudson-grid .` followed by `docker run --rm -p 8501:8501 hudson-grid`.
-
-## Architecture
-
-```mermaid
-flowchart LR
-  N[NOAA Storm Events] --> C
-  O[ORNL EAGLE-I] --> C[Cached regional extracts]
-  W[Open-Meteo ERA5] --> C
-  C --> D[Validate and align local dates]
-  D --> F[Lagged weather features]
-  F --> T[Temporal validation and model fit]
-  T --> S[(SQLite snapshot)]
-  D --> S
-  S --> A[Cached Streamlit dashboard]
-  A --> L[Storm Simulation Lab and local attributions]
-  T --> P[Power BI CSV exports]
-  D --> P
-```
-
-```mermaid
-erDiagram
-  GEOGRAPHIC_REGIONS ||--o{ WEATHER_OBSERVATIONS : samples
-  GEOGRAPHIC_REGIONS ||--o{ STORM_EVENTS : contains
-  GEOGRAPHIC_REGIONS ||--o{ OUTAGE_DAYS : reports
-  GEOGRAPHIC_REGIONS ||--o{ RISK_PREDICTIONS : receives
-  RISK_PREDICTIONS ||--|| MAINTENANCE_PRIORITIES : informs
-  GEOGRAPHIC_REGIONS { text fips PK }
-  WEATHER_OBSERVATIONS { text fips PK,FK
-    text date PK }
-  OUTAGE_DAYS { text fips PK,FK
-    text date PK
-    int peak
-    int samples }
-  RISK_PREDICTIONS { text fips PK,FK
-    text date PK
-    real probability }
-  MAINTENANCE_PRIORITIES { text fips PK,FK
-    text date PK,FK
-    real score }
-  MODEL_PERFORMANCE { text model PK
-    real recall
-    real precision }
-  BUILD_INFO { text report
-    blob pipeline }
-```
-
-**Stack** · Python, Pandas, NumPy, scikit-learn, SQLite, public HTTP APIs, Streamlit, Plotly, Folium, Power BI-compatible DAX and Power Query, Git, GitHub Actions and Pytest.
-
-## Data and model decisions
-
-EAGLE-I generally omits zero-outage snapshots. The regional extract includes some explicit zeros, which are retained. A blank interval can also be a collection gap. Training and evaluation exclude 98 county-days with no observations. The model estimates the probability of a **recorded** threshold crossing conditional on a reporting day. County totals cover multiple utilities, and weather-related features cannot establish outage cause. Restoration duration is unavailable. [Data sources, attribution and limitations](docs/DATA.md)
-
-The seven features are previous-day mean temperature, maximum wind, maximum gust, total precipitation, snowfall, and sine/cosine of the target day of year. January–September supplies 2,106 training rows. All counties from each date stay together in three expanding validation windows separated by a one-day gap. Median imputation and scaling are fitted within each fold. Two hyperparameter settings per learned model are compared. The training-fold cutoff minimizes **2 × misses + false alerts**, with average precision breaking model-selection ties. Stakeholders have not validated these illustrative costs.
-
-| Model | Accuracy | Precision | Recall | F1 | ROC-AUC | Average precision | PR-AUC¹ | Brier ↓ |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Prevalence | .424 | .424 | 1.000 | .595 | .500 | .424 | .712 | .248 |
-| Logistic regression | .424 | .424 | 1.000 | .595 | .608 | .535 | .532 | .238 |
-| **Random forest** | **.585** | **.511** | **.473** | **.491** | **.610** | **.537** | **.534** | **.234** |
-| Gradient boosting | .424 | .424 | 1.000 | .595 | .619 | .551 | .553 | .233 |
-
-¹ Trapezoidal PR-AUC interpolates between curve points. With only one distinct baseline score, its value is optimistic. Average precision gives the prevalence baseline of 0.424.
-
-**What the holdout showed.** The forest won the validation cost comparison, 753 versus 757 for the prevalence baseline. At the frozen 0.430 cutoff, it recorded 142 true positives, 136 false positives, 158 false negatives and 272 true negatives. Holdout cost was **452** versus **408** for flagging every day. This is a useful ranking experiment with a weak alert policy. Color bands at 25%, 50% and 75% are display conventions independent of the learned alert cutoff. [Full precision metrics](powerbi/model_performance.csv)
 
 ## Inspect and reproduce
 
@@ -122,7 +63,6 @@ GROUP BY county ORDER BY frequency DESC;
 
 - [Exploratory notebook](notebooks/exposure.ipynb) · Coverage, class balance and weather associations.
 - [Power BI build guide](powerbi/README.md) · Import steps, relationships, report wireframe, DAX, theme and an HTML preview generated from the actual exports.
-- [Career summary](docs/CAREER_SUMMARY.md) · Résumé bullets, project pitches and interview questions.
 - [Dashboard screenshots](screenshots/) · Captured from all eight pages using headless Chrome.
 
 ## Security and verification
