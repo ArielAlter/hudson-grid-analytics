@@ -143,3 +143,25 @@ def test_foreign_keys_and_queries():
 
 def test_artifacts_agree():
     assert validate() > 7000
+
+
+def test_storm_county_join_and_daylight_time(tmp_path):
+    from src.data_collection import storm_extract
+
+    raw = pd.DataFrame(
+        {
+            "STATE_FIPS": [36, 36],
+            "CZ_TYPE": ["C", "Z"],
+            "CZ_FIPS": [1, 1],
+            "CZ_TIMEZONE": ["EST-5", "EST-5"],
+            "BEGIN_DATE_TIME": ["10-JUL-22 23:40:00"] * 2,
+            "EVENT_ID": [42, 43],
+            "EVENT_TYPE": ["Flood", "High Wind"],
+        }
+    )
+    path = tmp_path / "events.csv.gz"
+    raw.to_csv(path, index=False)
+    result = storm_extract(path)
+    assert result.to_dict("records") == [
+        {"event_id": 42, "fips": "36001", "date": "2022-07-11", "event_type": "Flood"}
+    ]

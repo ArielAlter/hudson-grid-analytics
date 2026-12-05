@@ -3,7 +3,7 @@
 import os
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = [
@@ -22,7 +22,7 @@ def main():
         browser = engine.chromium.launch(executable_path=os.getenv("CHROME_PATH"), headless=True)
         page = browser.new_page(viewport={"width": 1460, "height": 1080}, device_scale_factor=1)
         for route, title, charts in PAGES:
-            page.goto("http://127.0.0.1:8517/" + route, wait_until="domcontentloaded")
+            page.goto("http://127.0.0.1:8518/" + route, wait_until="domcontentloaded")
             page.get_by_role("heading", name=title, exact=True).wait_for(timeout=45000)
             if charts:
                 page.locator(".js-plotly-plot").nth(charts - 1).wait_for(timeout=40000)
@@ -32,18 +32,33 @@ def main():
             ).inner_text()
             page.screenshot(path=str(ROOT / "screenshots" / ((route or "overview") + ".png")))
             if route == "assess":
-                control = page.get_by_role("spinbutton").first
-                control.fill("30.0")
+                metric = page.locator('[data-testid="stMetricValue"]').first
+                initial = metric.inner_text()
+                control = page.get_by_role("spinbutton", name="Total precipitation (mm)")
+                control.fill("64.0")
                 control.press("Enter")
-                page.wait_for_timeout(800)
+                expect(metric).not_to_have_text(initial)
                 assert page.get_by_text("Estimated threshold probability").is_visible()
             if route == "history":
+                expect(page.get_by_role("heading", name="NOAA storm event comparison")).to_be_attached()
                 page.get_by_text("season", exact=True).first.click()
                 page.wait_for_timeout(600)
             if route == "geography":
-                assert page.get_by_text("Download interactive Folium map").is_visible()
+                page.get_by_role("combobox").first.click()
+                page.get_by_role("option", name="Dutchess").click()
+                with page.expect_download() as result:
+                    page.get_by_text("Download interactive Folium map").click()
+                assert "hudson-" in result.value.suggested_filename
             assert not page.locator('[data-testid="stException"]').count()
             print(title, "OK", flush=True)
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.goto("http://127.0.0.1:8518/")
+        page.get_by_role("heading", name="Executive overview").wait_for()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+        page.set_viewport_size({"width": 1370, "height": 820})
+        page.goto((ROOT / "powerbi/preview.html").as_uri())
+        page.get_by_role("heading", name="Recorded outage exposure").wait_for()
+        page.screenshot(path=str(ROOT / "powerbi/preview.png"), full_page=True)
         browser.close()
 
 

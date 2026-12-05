@@ -52,6 +52,7 @@ def build():
                 ),
                 "weather_observations": weather,
                 "outage_days": outages,
+                "storm_events": pd.read_csv(RAW / "storm_events.csv", dtype={"fips": str}),
                 "risk_predictions": predictions,
                 "maintenance_priorities": ranking.drop(columns="probability"),
                 "model_performance": metrics,

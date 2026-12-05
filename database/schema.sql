@@ -7,3 +7,6 @@ CREATE TABLE maintenance_priorities(fips TEXT,date TEXT,score REAL NOT NULL,freq
 CREATE TABLE model_performance(model TEXT PRIMARY KEY, threshold REAL,cv_ap REAL,accuracy REAL,precision REAL,recall REAL,f1 REAL,roc_auc REAL,average_precision REAL,pr_auc REAL,brier REAL);
 CREATE INDEX risk_date ON risk_predictions(date);
 CREATE INDEX outage_date ON outage_days(date);
+
+CREATE TABLE storm_events(event_id INTEGER PRIMARY KEY, fips TEXT NOT NULL REFERENCES geographic_regions, date TEXT NOT NULL, event_type TEXT NOT NULL);
+CREATE INDEX storm_date ON storm_events(fips,date);

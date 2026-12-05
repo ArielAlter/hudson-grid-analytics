@@ -14,6 +14,9 @@ from src.config import DB, RAW, WEATHER
 from src.predict import scenario
 from src.risk_scoring import COLORS, band
 
+px.defaults.template = "plotly_white"
+px.defaults.color_discrete_sequence = ["#16757a", "#d48c40", "#476c91"]
+
 NAMES = {
     "temp_c": "Mean temperature (°C)",
     "wind_kmh": "Maximum wind (km/h)",
@@ -151,7 +154,12 @@ def history():
         if pd.notna(corr)
         else "Insufficient variation to estimate correlation."
     )
-    severe = data.assign(group=data.gust_kmh.ge(60).map({True: "Gust ≥60 km/h", False: "Gust <60 km/h"}))
+    st.subheader("NOAA storm event comparison")
+    severe = data.assign(
+        group=data.storm_starts.gt(0).map(
+            {True: "County event recorded", False: "No county event recorded"}
+        )
+    )
     st.dataframe(
         severe.groupby("group").agg(
             reporting_days=("hit", "size"),
@@ -161,7 +169,7 @@ def history():
         width="stretch",
     )
     st.caption(
-        "Gust groups are an analytical comparison. No official warning classification or interruption-duration distribution is available."
+        "Groups use the local start date of county-coded NOAA Storm Events. Zone reports are excluded. Coincidence cannot establish outage cause. Restoration durations are unavailable."
     )
 
 
@@ -298,6 +306,7 @@ def health():
             "geographic_regions",
             "weather_observations",
             "outage_days",
+            "storm_events",
             "risk_predictions",
             "maintenance_priorities",
             "model_performance",
@@ -309,9 +318,17 @@ def health():
     b.metric("Foreign key violations", len(fk))
     c.metric("Missing weather values", int(missing.sum()))
     st.write("**Last successful database refresh (UTC)**", report["built_utc"])
-    st.write(
-        "**Pipeline status** · Completed archive build. All dashboard queries use the local snapshot."
-    )
+    status_path = DB.parent / "pipeline_status.json"
+    if status_path.exists():
+        state = json.loads(status_path.read_text())
+        st.write(
+            "**Last pipeline execution**",
+            state["status"],
+            "·",
+            state["stage"],
+            "·",
+            state["timestamp_utc"],
+        )
     if st.button("Check public source availability"):
         endpoints = {
             "Open-Meteo archive": "https://archive-api.open-meteo.com/v1/archive?latitude=42&longitude=-74&start_date=2022-01-01&end_date=2022-01-01&daily=temperature_2m_mean",

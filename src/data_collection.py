@@ -3,6 +3,7 @@
 import argparse
 import gzip
 import hashlib
+import io
 import json
 import logging
 import os
@@ -18,6 +19,7 @@ from .config import FIELDS, RAW, REGIONS
 
 ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
 OUTAGES = "https://ndownloader.figshare.com/files/42547897"
+STORMS = "https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/StormEvents_details-ftp_v1.0_d2022_c20260625.csv.gz"
 DIGEST = "0cd04f23ac90ec4ec20ce3a63dcfa25a"
 
 
@@ -36,6 +38,34 @@ def extract(source, dest):
             subset = chunk.loc[chunk.fips_code.isin(ids)]
             subset.to_csv(output, index=False, header=header)
             header = False
+
+
+def storm_extract(source):
+    columns = [
+        "STATE_FIPS",
+        "CZ_TYPE",
+        "CZ_FIPS",
+        "CZ_TIMEZONE",
+        "BEGIN_DATE_TIME",
+        "EVENT_ID",
+        "EVENT_TYPE",
+    ]
+    records = pd.read_csv(source, compression="gzip", usecols=columns)
+    county_codes = [int(r[0][-3:]) for r in REGIONS]
+    rows = records.loc[
+        (records.STATE_FIPS == 36) & (records.CZ_TYPE == "C") & records.CZ_FIPS.isin(county_codes)
+    ].copy()
+    if rows.empty or rows[columns].isna().any().any() or not rows.CZ_TIMEZONE.eq("EST-5").all():
+        raise ValueError("Unexpected storm event coverage, time zone or missing field")
+    times = pd.to_datetime(rows.BEGIN_DATE_TIME, format="%d-%b-%y %H:%M:%S")
+    local = times.dt.tz_localize("Etc/GMT+5").dt.tz_convert("America/New_York")
+    rows["date"] = local.dt.strftime("%Y-%m-%d")
+    rows["fips"] = "36" + rows.CZ_FIPS.astype(str).str.zfill(3)
+    result = rows.rename(columns={"EVENT_ID": "event_id", "EVENT_TYPE": "event_type"})
+    result = result[["event_id", "fips", "date", "event_type"]].drop_duplicates()
+    if result.event_id.duplicated().any():
+        raise ValueError("Conflicting storm event IDs")
+    return result.sort_values("event_id")
 
 
 def collect(force=False):
@@ -73,7 +103,11 @@ def collect(force=False):
                     raise ValueError("Archive differs from the pinned 2022 release")
             extract(source, temp / "outages.csv.gz")
             clean_outages(pd.read_csv(temp / "outages.csv.gz", dtype={"fips_code": str}))
-        for name in ["weather.json", "outages.csv.gz"]:
+        if force or not (RAW / "storm_events.csv").exists():
+            response = session.get(STORMS, timeout=timeout)
+            response.raise_for_status()
+            storm_extract(io.BytesIO(response.content)).to_csv(temp / "storm_events.csv", index=False)
+        for name in ["weather.json", "outages.csv.gz", "storm_events.csv"]:
             if (temp / name).exists():
                 (temp / name).replace(RAW / name)
                 logging.getLogger(__name__).info('{"source":"%s","status":"refreshed"}', name)

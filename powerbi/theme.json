@@ -1,0 +1,13 @@
+{
+  "name": "HudsonGrid | Hudson Valley",
+  "dataColors": [
+    "#196C74",
+    "#D99B45",
+    "#506C91",
+    "#32865F",
+    "#C45350"
+  ],
+  "background": "#F9FBFC",
+  "foreground": "#153348",
+  "tableAccent": "#196C74"
+}

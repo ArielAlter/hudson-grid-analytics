@@ -9,3 +9,5 @@ __pycache__/
 .streamlit/secrets.toml
 *.tmp
 *.log
+
+data/processed/refresh.lock

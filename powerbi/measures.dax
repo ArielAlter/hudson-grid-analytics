@@ -1,0 +1,21 @@
+// Create each measure separately in Power BI Desktop.
+Reporting county-days = COUNTROWS(outage_days)
+
+Threshold days = CALCULATE([Reporting county-days], KEEPFILTERS(outage_days[peak] >= 100))
+
+Outage frequency = DIVIDE([Threshold days], [Reporting county-days])
+
+Regional risk = AVERAGE(risk_predictions[probability])
+
+Peak concurrent customers out = MAX(outage_days[peak])
+
+Mean daily county peak = AVERAGE(outage_days[peak])
+
+Average restoration duration (unavailable) = BLANK()
+
+Prior season frequency = CALCULATE([Outage frequency], DATEADD('Calendar'[Date], -3, MONTH))
+
+Seasonal change pp = 100 * ([Outage frequency] - [Prior season frequency]) * IF(ISBLANK([Prior season frequency]) || ISBLANK([Outage frequency]), BLANK(), 1)
+
+Priority score = AVERAGE(maintenance_priorities[score])
+

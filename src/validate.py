@@ -22,6 +22,7 @@ def validate():
             "geographic_regions",
             "weather_observations",
             "outage_days",
+            "storm_events",
             "risk_predictions",
             "maintenance_priorities",
             "model_performance",
@@ -44,4 +45,4 @@ def validate():
 
 
 if __name__ == "__main__":
-    print(f"Validated {validate():,} analytical records, six exports and both model copies.")
+    print(f"Validated {validate():,} analytical records, seven exports and both model copies.")

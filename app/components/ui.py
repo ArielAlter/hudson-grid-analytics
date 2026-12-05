@@ -50,7 +50,9 @@ def load(version):
             return pd.read_sql_query(q, con)
 
         hist = read(
-            "SELECT * FROM outage_days JOIN geographic_regions USING(fips) JOIN weather_observations USING(fips,date)"
+            """SELECT o.*,g.county,w.temp_c,w.wind_kmh,w.gust_kmh,w.rain_mm,w.snow_cm,
+                 (SELECT count(*) FROM storm_events s WHERE s.fips=o.fips AND s.date=o.date) AS storm_starts
+                 FROM outage_days o JOIN geographic_regions g USING(fips) JOIN weather_observations w USING(fips,date)"""
         )
         risk = read("""SELECT r.*,g.county,m.score,m.frequency,m.mean_peak,m.action,w.temp_c,w.gust_kmh,w.wind_kmh,
             w.rain_mm,w.snow_cm FROM risk_predictions r JOIN geographic_regions g USING(fips)
@@ -84,15 +86,19 @@ def day_picker(risk):
 
 
 def chart(fig, height=320):
+    fig.update_xaxes(automargin=True)
+    fig.update_yaxes(automargin=True)
     fig.update_layout(
         height=height,
-        margin={"l": 5, "r": 10, "t": 12, "b": 8},
+        margin={"l": 5, "r": 10, "t": 12, "b": 8}
+        if fig.layout.xaxis.visible is False
+        else {"l": 55, "r": 18, "t": 15, "b": 45},
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font={"color": "#284354"},
         colorway=["#16757a", "#e09748", "#657ea3"],
     )
-    st.plotly_chart(fig, use_container_width=True, theme=None, config={"displaylogo": False})
+    st.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False})
 
 
 def county_map(snapshot):
