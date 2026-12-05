@@ -1,5 +1,6 @@
 """Streamlit entry point. Run from the repository root."""
 
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -9,11 +10,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.components.ui import style
 from app.pages import views
 
-st.set_page_config(page_title="HudsonGrid Analytics", page_icon="🌊", layout="wide")
+st.set_page_config(
+    page_title="HudsonGrid Analytics",
+    page_icon=str(Path(__file__).parent / "assets/mark.png"),
+    layout="wide",
+)
 style()
-st.sidebar.markdown(
-    '<div class="brand">◈ &nbsp; HudsonGrid</div><div class="subbrand">UTILITY ANALYTICS</div>',
-    unsafe_allow_html=True,
+st.logo(
+    str(Path(__file__).parent / "assets/banner.png"),
+    size="large",
+    icon_image=str(Path(__file__).parent / "assets/mark.png"),
 )
 pages = {
     "Regional intelligence": [
@@ -22,12 +28,13 @@ pages = {
         (views.history, "Outage history", "timeline"),
     ],
     "Decision support": [
-        (views.assess, "Risk assessment", "tune"),
+        (views.assess, "Storm Simulation Lab", "tune"),
         (views.maintenance, "Maintenance priorities", "assignment"),
     ],
     "Assurance": [
         (views.performance, "Model performance", "query_stats"),
         (views.health, "System health", "monitor_heart"),
+        (views.about, "About HudsonGrid", "info"),
     ],
 }
 nav = st.navigation(
@@ -39,6 +46,16 @@ nav = st.navigation(
         for section, group in pages.items()
     }
 )
-st.sidebar.divider()
-st.sidebar.caption("Ariel Alter · Independent portfolio project. Unaffiliated with Central Hudson.")
-nav.run()
+try:
+    nav.run()
+except (OSError, sqlite3.DatabaseError):
+    import logging
+
+    logging.getLogger(__name__).exception("Snapshot read failed")
+    st.error(
+        "The bundled snapshot could not be read. Restore the committed database or run python -m src.refresh."
+    )
+st.divider()
+st.caption(
+    "Independent portfolio project developed by Ariel Alter. Inspired by electric utility analytics use cases. Not affiliated with Central Hudson Gas & Electric."
+)

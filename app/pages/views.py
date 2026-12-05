@@ -1,4 +1,6 @@
 import json
+import os
+import re
 import sqlite3
 from contextlib import closing
 
@@ -11,11 +13,20 @@ import streamlit as st
 
 from app.components.ui import bundle, chart, county_map, day_picker, hero, model
 from src.config import DB, RAW, WEATHER
-from src.predict import scenario
 from src.risk_scoring import COLORS, band
+from src.scenarios import PRESETS, explain, severity
 
 px.defaults.template = "plotly_white"
-px.defaults.color_discrete_sequence = ["#16757a", "#d48c40", "#476c91"]
+px.defaults.color_discrete_sequence = [
+    "#0072BC",
+    "#527B39",
+    "#BA7620",
+    "#194876",
+    "#78538A",
+    "#366C69",
+    "#8B5C44",
+    "#59637E",
+]
 
 NAMES = {
     "temp_c": "Mean temperature (°C)",
@@ -29,47 +40,169 @@ TARGET = "A reporting county-day crosses the threshold when its recorded peak re
 
 def overview():
     hist, risk, metrics, report, _ = bundle()
-    hero("Executive overview", "County-level outage exposure across the Hudson Valley.")
-    snapshot = day_picker(risk)
-    date = snapshot.date.iloc[0]
-    prior = hist[hist.date < date]
-    winner = metrics.set_index("model").loc[report["winner"]]
-    cols = st.columns(4)
-    for c, (label, value) in zip(
-        cols,
-        [
-            ("Counties monitored", len(snapshot)),
-            ("High or critical", (snapshot.probability >= 0.5).sum()),
-            ("Mean estimated risk", f"{snapshot.probability.mean():.1%}"),
-            ("Historical threshold rate", f"{prior.hit.mean():.1%}"),
-        ],
-        strict=True,
-    ):
-        c.metric(label, value)
-    left, right = st.columns([1.15, 1])
-    with left:
-        st.subheader("Regional risk")
-        chart(county_map(snapshot), 315)
-        st.caption("Green · Low　 Yellow · Moderate　 Orange · High　 Red · Critical")
-    with right:
-        st.subheader("Recorded outage exposure")
-        weekly = (
-            prior.assign(week=pd.to_datetime(prior.date).dt.to_period("W").dt.start_time)
-            .groupby("week", as_index=False)
-            .hit.mean()
-        )
-        fig = px.area(
-            weekly, x="week", y="hit", labels={"week": "", "hit": "Share of reporting county-days"}
-        )
-        fig.update_yaxes(tickformat=".0%", rangemode="tozero")
-        chart(fig, 315)
-        st.caption("Weekly share crossing the 100-customer threshold before the selected date.")
+    hero("HudsonGrid Analytics", "Predictive Grid Intelligence & Outage Risk Management")
+    built = pd.Timestamp(report["built_utc"]).strftime("%d %b %Y · %H:%M UTC")
     st.caption(
-        f"Selected model · {report['winner']}　 |　 Holdout ROC-AUC · {winner.roc_auc:.3f}　 |　 Average restoration duration · unavailable"
+        f"● Snapshot loaded　 |　 Refreshed {built}　 |　 ORNL EAGLE-I · ERA5 via Open-Meteo · NOAA Storm Events"
     )
-    st.info(
+    a, b = st.columns([1, 1.3])
+    dates = pd.to_datetime(risk.date)
+    span = a.date_input(
+        "Assessment period",
+        (pd.Timestamp("2022-12-01").date(), pd.Timestamp("2022-12-23").date()),
+        min_value=dates.min().date(),
+        max_value=dates.max().date(),
+    )
+    region = b.selectbox("Geographic region", ["All eight counties", *sorted(risk.county.unique())])
+    if len(span) != 2:
+        st.info("Select an end date to compare the period.")
+        return
+    selected = risk.date.between(str(span[0]), str(span[1]))
+    observed = hist.date.between(str(span[0]), str(span[1]))
+    if region != "All eight counties":
+        selected &= risk.county.eq(region)
+        observed &= hist.county.eq(region)
+    period = risk[selected].copy()
+    history = hist[observed].copy()
+    snap = period[period.date == str(span[1])].sort_values("probability", ascending=False)
+    if snap.empty:
+        st.info("No historical estimates cover this selection.")
+        return
+    winner = metrics.set_index("model").loc[report["winner"]]
+    period["severity"] = severity(period)
+    cards = [
+        ("map", "Counties", str(len(snap)), "Counties in the selected region."),
+        (
+            "bolt",
+            "Mean risk",
+            f"{snap.probability.mean():.1%}",
+            "Mean county probability on the period end date.",
+        ),
+        (
+            "warning",
+            "High risk",
+            str((snap.probability >= 0.5).sum()),
+            "Counties with a high or critical estimate on the end date.",
+        ),
+        (
+            "event",
+            "Threshold days",
+            f"{history.hit.sum():,}" if len(history) else "—",
+            "Reporting county-days with a recorded peak of at least 100 customers out during the period.",
+        ),
+        (
+            "air",
+            "Weather index",
+            f"{severity(snap).mean():.0f}/100",
+            "Mean prior-day severity index for the snapshot. See the Weather tab for the formula.",
+        ),
+        (
+            "insights",
+            "ROC-AUC",
+            f"{winner.roc_auc:.3f}",
+            "Selected model across the entire October–December holdout.",
+        ),
+    ]
+    for col, (icon, label, value, help_text) in zip(st.columns(6), cards, strict=True):
+        col.metric(f":material/{icon}: {label}", value, help=help_text)
+    left, right = st.columns([1.55, 1])
+    with left.container(border=True):
+        st.subheader("Geographic risk")
+        st.caption(f"Historical estimates for {span[1]:%B %d, %Y} · county boundaries")
+        chart(county_map(snap), 335)
+        legend()
+    with right.container(border=True):
+        st.subheader("Regional risk ranking")
+        for row in snap.itertuples():
+            st.markdown(
+                f'<div class="rank"><b>{row.county}</b><strong>{row.probability:.1%}</strong><progress max="1" value="{row.probability}"></progress><small>{row.band}</small></div>',
+                unsafe_allow_html=True,
+            )
+    exposure, weather, drivers, planning = st.tabs(
+        ["Outage exposure", "Weather", "Model drivers", "Maintenance review"]
+    )
+    with exposure:
+        if history.empty:
+            st.info("No reported outage observations in this selection.")
+        else:
+            a, b = st.columns(2)
+            with a:
+                st.subheader("Daily threshold frequency")
+                series = history.groupby("date", as_index=False).hit.mean()
+                fig = px.line(
+                    series,
+                    x="date",
+                    y="hit",
+                    markers=len(series) < 3,
+                    labels={"date": "", "hit": "Reporting county-days"},
+                )
+                fig.update_yaxes(tickformat=".0%")
+                chart(fig, 245)
+            with b:
+                st.subheader("Regional outage comparison")
+                chart(
+                    px.bar(
+                        history.groupby("county", as_index=False).hit.sum(),
+                        x="county",
+                        y="hit",
+                        labels={"county": "", "hit": "Threshold days"},
+                    ),
+                    245,
+                )
+        st.write("**Risk distribution on the end date**")
+        st.table(snap.band.value_counts().reindex(COLORS, fill_value=0).rename("Counties").to_frame().T)
+    with weather:
+        st.subheader("Prior-day weather severity")
+        chart(
+            px.line(
+                period,
+                x="date",
+                y="severity",
+                color="county",
+                labels={"date": "Target date", "severity": "Illustrative index (0–100)"},
+            )
+        )
+        st.caption(
+            "Equal-weight mean of gust / 80 km/h, total precipitation / 50 mm, and snow / 20 cm. Each ratio is capped at one. This illustrative scale is independent of the trained model."
+        )
+    with drivers:
+        st.subheader("Global model drivers")
+        importance = pd.Series(report["importance"]).sort_values()
+        chart(
+            px.bar(
+                x=importance.values,
+                y=[NAMES.get(k, k) for k in importance.index],
+                orientation="h",
+                labels={"x": "Holdout average precision decrease", "y": ""},
+            ),
+            285,
+        )
+        st.caption(
+            "Permutation importance uses all holdout rows. Storm Simulation Lab explains individual estimates."
+        )
+    with planning:
+        st.subheader("Preventive maintenance priorities")
+        st.dataframe(
+            snap.sort_values("score", ascending=False)[["county", "score", "action"]].round(1),
+            hide_index=True,
+            width="stretch",
+        )
+    st.caption(
         TARGET
-        + " Probabilities use previous-day weather reanalysis. County totals include multiple utilities."
+        + " A single incident can span several days. County-level data include multiple utilities."
+    )
+
+
+def legend():
+    labels = ["Low <25%", "Moderate 25–<50%", "High 50–<75%", "Critical ≥75%"]
+    st.markdown(
+        '<div class="legend">'
+        + "".join(
+            f'<span><i style="background:{color}"></i>{label}</span>'
+            for color, label in zip(COLORS.values(), labels, strict=True)
+        )
+        + "</div>",
+        unsafe_allow_html=True,
     )
 
 
@@ -77,12 +210,25 @@ def geography():
     hist, risk, *_ = bundle()
     hero("Geographic risk", "Inspect a historical assessment and the weather inputs behind it.")
     snap = day_picker(risk)
+    county = st.selectbox("County", sorted(snap.county))
+    layer = st.radio(
+        "County label overlay",
+        ["Risk only", "Prior-day gust (km/h)", "Recorded peak customers out"],
+        horizontal=True,
+    )
+    snap = snap.merge(hist[["fips", "date", "peak"]], on=["fips", "date"], how="left")
+    overlay = {
+        "Risk only": None,
+        "Prior-day gust (km/h)": "gust_kmh",
+        "Recorded peak customers out": "peak",
+    }[layer]
     a, b = st.columns([1.4, 1])
     with a:
-        chart(county_map(snap), 440)
-        st.caption("Low <25% · Moderate 25–49% · High 50–74% · Critical ≥75%")
+        chart(county_map(snap, county, overlay), 440)
+        legend()
+        st.caption("Overlay numbers use the selected units. Missing observations have no numeric label.")
     with b:
-        county = st.selectbox("County", sorted(snap.county))
+        st.subheader(county + " County")
         row = snap[snap.county == county].iloc[0]
         st.metric(row.band + " risk", f"{row.probability:.1%}")
         st.write("**Previous-day ERA5 estimates**")
@@ -175,48 +321,110 @@ def history():
 
 def assess():
     hist, risk, *_ = bundle()
-    hero("Risk assessment", "Test how a prior day’s weather changes a county-day risk estimate.")
-    row = risk[risk.county == st.selectbox("County reference", sorted(risk.county.unique()))].iloc[-1]
-    date = st.date_input("Hypothetical target date", pd.Timestamp(row.date).date())
-    st.caption(
-        "The county sets reference weather. The model shares weather-response relationships across counties."
+    hero(
+        "Storm Simulation Lab", "Experimental county-day estimates under hypothetical prior-day weather."
     )
-    vals = {}
-    cols = st.columns(3)
-    for i, k in enumerate(WEATHER):
-        vals[k] = cols[i % 3].number_input(
-            NAMES[k],
-            min_value=-60.0 if k == "temp_c" else 0.0,
-            max_value=65.0 if k == "temp_c" else 500.0,
-            value=float(row[k]),
-            key=f"{row.fips}_{k}",
-        )
-    fitted = model()
-    p = scenario(fitted, date, vals)
-    st.metric("Estimated threshold probability", f"{p:.1%}", band(p), delta_color="off")
-    st.subheader("Sensitivity to weather inputs")
-    medians = hist[hist.date < "2022-10-01"][WEATHER].median()
-    changes = [100 * (p - scenario(fitted, date, vals | {k: medians[k]})) for k in WEATHER]
+    a, b, c = st.columns(3)
+    county = a.selectbox("County reference", sorted(risk.county.unique()))
+    dates = sorted(risk.date.unique())
+    date = b.selectbox("Historical reference date", dates, index=dates.index("2022-12-23"))
+    preset = c.selectbox("Scenario", ["Recorded weather", *PRESETS])
+    row = risk[(risk.county == county) & (risk.date == date)].iloc[0]
+    base = {k: float(row[k]) for k in WEATHER}
+    initial = base if preset == "Recorded weather" else dict(zip(WEATHER, PRESETS[preset], strict=True))
+    settings = (county, date, preset)
+    if st.session_state.get("lab_settings") != settings:
+        st.session_state.lab_settings = settings
+        for k in WEATHER:
+            st.session_state["lab_" + k] = float(initial[k])
+    target = st.date_input("Simulation target date", pd.Timestamp(date).date(), key="target_" + date)
+    with st.container(border=True):
+        st.subheader("Weather inputs")
+        cols = st.columns(5)
+        vals = {
+            k: cols[i].number_input(
+                NAMES[k],
+                min_value=-60.0 if k == "temp_c" else 0.0,
+                max_value=65.0 if k == "temp_c" else 500.0,
+                key="lab_" + k,
+            )
+            for i, k in enumerate(WEATHER)
+        }
+    baseline, p, changes = explain(model(), target, base, vals)
+    a, b, c = st.columns(3)
+    a.metric("Estimated threshold probability", f"{p:.1%}", help=TARGET)
+    b.metric("Risk classification", band(p))
+    c.metric(
+        "Change from reference",
+        f"{100 * (p - baseline):+.1f} pp",
+        help=f"Reference probability {baseline:.1%}, evaluated at the same simulation target date.",
+    )
+    st.subheader("Why the estimate changed")
+    factors = pd.Series(changes).mul(100).sort_values()
     chart(
         px.bar(
-            x=changes,
-            y=list(NAMES.values()),
+            x=factors.values,
+            y=[NAMES[k] for k in factors.index],
             orientation="h",
-            labels={"x": "Difference vs. resetting one input to its training median (pp)", "y": ""},
+            labels={"x": "Contribution to change (percentage points)", "y": ""},
         ),
         250,
     )
+    st.caption(
+        "The model evaluates all 32 combinations of reference and scenario weather. Each bar averages one variable’s contribution across possible orders of change. Together they sum to the difference from the reference. These are model responses, not causal effects."
+    )
     st.info(
-        "Illustrative review: "
+        "Illustrative maintenance review · "
         + (
-            "consider storm preparedness and crew readiness."
+            "Review storm readiness and planned crew coverage."
             if p >= 0.5
-            else "consider routine vegetation and infrastructure inspection."
+            else "Review scheduled vegetation and infrastructure inspections."
         )
     )
     st.caption(
-        "Scenario only. Sensitivities are model responses, not causal effects. Extreme inputs extend beyond training experience."
+        "Presets are hypothetical inputs. Weather for the selected county supplies the comparison baseline. The training data cover one year and do not establish individual asset conditions."
     )
+    with st.expander("Compare with training weather"):
+        st.dataframe(
+            hist.loc[hist.date < "2022-10-01", WEATHER]
+            .agg(["min", "median", "max"])
+            .rename(columns=NAMES)
+        )
+        st.caption(
+            "Same-day weather on reporting days in the January–September archive provides descriptive context."
+        )
+
+
+def about():
+    hero("About HudsonGrid", "An independent Hudson Valley utility analytics portfolio by Ariel Alter.")
+    st.subheader("What decision does it support?")
+    st.write(
+        "Compare historical county exposure, inspect storm scenarios and discuss where a preparedness review might be useful. The outputs support planning conversations at county scale."
+    )
+    st.subheader("From public records to an estimate")
+    st.markdown(
+        "**Public archives → validated county-days → SQLite → trained scikit-learn pipeline → Streamlit and Power BI exports.**"
+    )
+    st.write(
+        "Pandas aligns local dates and deduplicates snapshots. Logistic regression, random forest and gradient boosting compete against a prevalence baseline. Three expanding training folds keep all counties from each date together. October through December is held out."
+    )
+    st.write(
+        "The selected random forest caught 142 of 300 threshold days and produced 136 false alerts. With misses weighted twice as heavily, its holdout alert cost was 452 versus 408 for the baseline. The dashboard demonstrates an analytical method with limited predictive skill."
+    )
+    st.subheader("Coverage and provenance")
+    st.markdown(
+        "Outages come from [ORNL EAGLE-I](https://doi.org/10.6084/m9.figshare.24237376), weather from [ERA5 via Open-Meteo](https://open-meteo.com/en/docs/historical-weather-api), and reported storms from [NOAA](https://www.ncei.noaa.gov/access/storm-events-database/). Generalized county boundaries come from the Plotly Census geometry mirror."
+    )
+    st.write(
+        "The eight counties overlap Central Hudson’s territory. The data include other utilities and contain gaps. They cannot identify outage causes, restoration duration or individual grid assets."
+    )
+    st.subheader("Engineering and analytics")
+    st.write(
+        "The project demonstrates SQL schema design, REST API ingestion, model evaluation, data visualization and reproducible reporting. CI, dependency auditing, offline startup and health checks demonstrate IT operations skills."
+    )
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    if re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+        st.link_button("GitHub repository", f"https://github.com/{repo}")
 
 
 def maintenance():
